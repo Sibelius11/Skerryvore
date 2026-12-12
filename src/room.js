@@ -12,7 +12,11 @@ export const POS = {
   pump: [0.32, 0.6, 1.5], gauge: [0, 0.98, 1.4], tank: [0, 0.42, 1.58],
   can: [-0.55, 0.12, -0.45], desk: [0, 0.82, -1.52], baro: [0.48, 1.42, -1.79],
   hatch: [1.25, -0.6, 0],
+  // Fog signal, on the south-east glazing: charge box on the floor, hoisting winch on the sill, firing key on the frame,
+  // and outside, the jib the charge is wound up before it can be fired.
+  fogBox: [0.975, 0.14, -1.393], winch: [1.466, 1.14, -1.145], fireKey: [1.699, 1.3, -0.757], jib: [2.36, 3.55, -1.84],
 };
+const JIB_A = -38 * Math.PI / 180, JIB_TIP_R = 3.0, JIB_Y = 3.55, CHARGE_LOW_Y = 1.5;
 const ROOM_R = 2.0, GLASS_R = 1.95, CURTAIN_R = 1.84, SILL = 1.0, TOP = 3.05, EYE = 1.62;
 const HL = new THREE.Color(0.16, 0.11, 0.05);
 const GUIDE = new THREE.Color(0.55, 0.38, 0.12); // tutorial pulse
@@ -23,6 +27,7 @@ export const NOTES = {
   pump: "Pump to the red mark. Not past it.\n\nShe falls off through the night. Let her drop out the band and the light goes yellow, and the ships'll take us for a cottage window.",
   valve: "When the cup's done spitting, open the valve SLOW. Hold her steady.\n\nThen a match tae the mantle. Mind your eyebrows.",
   clock: "Brake off, then wind.\n\nWind her every half hour. If that lens stops, I'll know before you do.",
+  fog: "Lose the steamer in the fog and ye fire the signal. A charge from the box, wind her right up the jib, then the key.\n\nEvery ten minutes till ye can see her again. She'll no' fire till she's at the top, and thank God for that.\n\nWrite down the time ye started.",
   log: "Write 'Light lit' and the time the minute she's turning.\n\nEvery hour after: the glass, the wind, how far ye can see, and time her wi' the watch. One flash every ten seconds. If it's no' ten, find out why.\n\nWrite what happened. Not what ye wish had.",
   baro: "Tap the glass afore ye read it.\n\nThe watch: pick it up, click her on at one flash, off at the next. Put it down by the book.",
 };
@@ -399,6 +404,43 @@ export function createRoom(canvas, sim, opts = {}) {
   const beams = new THREE.Group(); beams.position.y = POS.burner[1]; scene.add(beams);
   for (let i = 0; i < C.LENS_PANELS; i++) { const b = new THREE.Mesh(beamGeo, beamMat); b.rotation.y = -i / C.LENS_PANELS * Math.PI * 2; beams.add(b); }
 
+  // ── Fog signal: charge box, winch, firing key; jib and charge outside ──
+  const boxMat = new THREE.MeshStandardMaterial({ ...T.wood, color: 0x8a6a48, roughness: 0.75 });
+  const fogBoxG = new THREE.Group(); fogBoxG.position.set(...POS.fogBox); fogBoxG.lookAt(0, POS.fogBox[1], 0); scene.add(fogBoxG);
+  add(new THREE.BoxGeometry(0.4, 0.26, 0.28), boxMat, 0, 0, 0, fogBoxG).castShadow = true;
+  const boxLid = add(new THREE.BoxGeometry(0.42, 0.03, 0.3), new THREE.MeshStandardMaterial({ color: 0x7a2418, roughness: 0.6 }), 0, 0.145, 0, fogBoxG);
+  { const lab = canvasTex(256, 96, (g, w, h) => { g.fillStyle = '#d9c9a4'; g.fillRect(0, 0, w, h); g.fillStyle = '#7a1a10'; g.font = 'bold 34px Georgia'; g.textAlign = 'center'; g.fillText('TONITE', w / 2, 42); g.font = '20px Georgia'; g.fillText('FOG SIGNAL · DANGER', w / 2, 76); });
+    add(new THREE.PlaneGeometry(0.26, 0.1), new THREE.MeshStandardMaterial({ map: lab, roughness: 0.9 }), 0, 0.02, 0.141, fogBoxG); }
+  // winch on the sill: drum, crank, and the line running up the glazing and out through the roof
+  const winchG = new THREE.Group(); winchG.position.set(...POS.winch); winchG.lookAt(0, POS.winch[1], 0); scene.add(winchG);
+  add(new THREE.BoxGeometry(0.26, 0.12, 0.08), mats.iron, 0, -0.07, -0.02, winchG);
+  const winchDrum = add(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 14), new THREE.MeshStandardMaterial({ color: 0x5a4a3a, roughness: 0.8, metalness: 0.3 }), 0, 0.02, 0, winchG);
+  winchDrum.rotation.z = Math.PI / 2;
+  const winchArm = new THREE.Group(); winchArm.position.set(0.1, 0.02, 0); winchG.add(winchArm);
+  add(new THREE.BoxGeometry(0.015, 0.11, 0.02), mats.iron, 0.01, 0.045, 0, winchArm);
+  add(new THREE.CylinderGeometry(0.014, 0.014, 0.07, 8), mats.wood, 0.045, 0.09, 0, winchArm).rotation.z = Math.PI / 2;
+  { const a = Math.atan2(POS.winch[2], POS.winch[0]), r = 1.9, h = TOP - POS.winch[1];
+    add(new THREE.CylinderGeometry(0.005, 0.005, h, 5), new THREE.MeshStandardMaterial({ color: 0x8a7a5a, roughness: 1 }), Math.cos(a) * r, POS.winch[1] + h / 2, Math.sin(a) * r); }
+  // firing key: a battery box on the window frame with a brass plunger key
+  const keyG = new THREE.Group(); keyG.position.set(...POS.fireKey); keyG.lookAt(0, POS.fireKey[1], 0); scene.add(keyG);
+  const keyBox = add(new THREE.BoxGeometry(0.17, 0.13, 0.07), new THREE.MeshStandardMaterial({ color: 0x2a2a26, roughness: 0.5, metalness: 0.3 }), 0, 0, -0.02, keyG);
+  const keyPlunger = add(new THREE.CylinderGeometry(0.018, 0.018, 0.06, 10), new THREE.MeshStandardMaterial({ color: 0xb08a3a, metalness: 0.85, roughness: 0.35 }), 0, 0.01, 0.035, keyG);
+  keyPlunger.rotation.x = Math.PI / 2;
+  const keyLamp = add(new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshStandardMaterial({ color: 0x401010, emissive: 0xff3010, emissiveIntensity: 0 }), 0.055, 0.04, 0.02, keyG);
+  // the jib: an iron arm out from above the lantern, with a pulley; the charge rides its line up to the tip
+  { const ca = Math.cos(JIB_A), sa = Math.sin(JIB_A), r0 = ROOM_R - 0.05, L = JIB_TIP_R - r0, jm = new THREE.MeshStandardMaterial({ color: 0x1c1d1e, roughness: 0.8, metalness: 0.4 });
+    const arm = add(new THREE.BoxGeometry(L, 0.05, 0.05), jm, ca * (r0 + L / 2), JIB_Y, sa * (r0 + L / 2)); arm.rotation.y = -JIB_A;
+    const sL = Math.hypot(L * 0.7, JIB_Y - TOP), strut = add(new THREE.BoxGeometry(sL, 0.035, 0.035), jm, ca * (r0 + L * 0.35), (JIB_Y + TOP) / 2, sa * (r0 + L * 0.35));
+    strut.rotation.order = 'YZX'; strut.rotation.y = -JIB_A; strut.rotation.z = Math.atan2(JIB_Y - TOP, L * 0.7);
+    const pulley = add(new THREE.TorusGeometry(0.05, 0.015, 6, 14), jm, ca * JIB_TIP_R, JIB_Y - 0.06, sa * JIB_TIP_R); pulley.rotation.y = -JIB_A + Math.PI / 2; }
+  const jibLine = add(new THREE.CylinderGeometry(0.006, 0.006, 1, 5), new THREE.MeshBasicMaterial({ color: 0x3a342a, fog: false }), 0, 0, 0); jibLine.userData.dynamic = true;
+  const chargeMesh = add(new THREE.CylinderGeometry(0.08, 0.08, 0.26, 12), new THREE.MeshStandardMaterial({ color: 0x9a6a44, roughness: 0.9, emissive: 0x2a1a10, emissiveIntensity: 0.4 }), 0, 0, 0); chargeMesh.userData.dynamic = true;
+  // the report: a flash at the jib tip that lights up the fog
+  const bangLight = new THREE.PointLight(0xfff0d0, 0, 40, 1.6); bangLight.position.set(...POS.jib); scene.add(bangLight);
+  const bangFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glareTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }));
+  bangFlash.position.set(...POS.jib); bangFlash.material.depthTest = false; bangFlash.renderOrder = 10; scene.add(bangFlash); // the glow fills the fog, roof or no roof
+  let bang = 0, keyPress = 0;
+
   // ── Notes pinned beside each device ──────────────────
   const noteMeshes = {};
   function noteTex(text) {
@@ -417,6 +459,7 @@ export function createRoom(canvas, sim, opts = {}) {
     clock: { p: [-0.523, 0.85, 0.09], look: [-2, 0.85, 0.09] },
     log: { p: [0.36, 0.8025, -1.34], flat: true },
     baro: { p: [-0.48, 1.45, -1.80], look: [0, 1.45, 0] },
+    fog: { p: [1.612, 1.6, -0.969], look: [0, 1.6, 0] },
   };
   const noteGeo = curledSheet(0.1, 0.125);
   for (const [k, v] of Object.entries(notePlacements)) {
@@ -462,6 +505,9 @@ export function createRoom(canvas, sim, opts = {}) {
   reg({ id: 'log', kind: 'click', hit: hitSphere([-0.1, 0.83, -1.5], 0.2), highlight: [pages], down: () => opts.onLog && opts.onLog(A.logClick()) });
   reg({ id: 'stopwatch', kind: 'click', hit: hitSphere([0.3, 0.82, -1.42], 0.08), enabled: () => !sim.s.stopwatch.held, highlight: [swDesk], down: () => A.stopwatchPick() });
   reg({ id: 'baro', kind: 'click', hit: hitSphere(POS.baro, 0.15), highlight: [baroG.children[0]], down: () => A.readBarometer() });
+  reg({ id: 'fogbox', kind: 'click', hit: hitSphere([POS.fogBox[0], 0.2, POS.fogBox[2]], 0.24), highlight: [boxLid], down: () => A.takeCharge() });
+  reg({ id: 'winch', kind: 'hold', hit: hitSphere(POS.winch, 0.16), highlight: [winchDrum], down: () => A.hoistDown(), up: () => A.hoistUp() });
+  reg({ id: 'firekey', kind: 'click', hit: hitSphere(POS.fireKey, 0.12), highlight: [keyBox], down: () => A.fire() });
   for (const [k, m] of Object.entries(noteMeshes)) reg({ id: 'note:' + k, kind: 'click', hit: m, highlight: [m], down: () => opts.onNote && opts.onNote(k) });
   const hitList = inter.map(d => d.hit);
   const occluders = [pedestal, clockBox, tank, parapet];
@@ -641,6 +687,8 @@ export function createRoom(canvas, sim, opts = {}) {
   sim.on((type, d) => {
     if (type === 'write') { bookReveal = { entry: d.entry, p: d.sound === false ? 1 : 0 }; bookDirty = true; }
     if (type === 'curtain') curtains[d.i].anim = true;
+    if (type === 'fogBang') { bang = 1; keyPress = 1; }
+    if (type === 'keyClick') keyPress = 1;
   });
 
   // ── Resize ───────────────────────────────────────────
@@ -725,6 +773,7 @@ export function createRoom(canvas, sim, opts = {}) {
     const bob = Math.sin(time * 7) * 0.008 * Math.min(1, Math.hypot(player.vx, player.vz));
     camera.position.set(player.x, EYE + bob, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
+    if (bang > 0.4) { const k = (bang - 0.4) * 0.012; camera.rotation.x += (Math.random() - 0.5) * k; camera.rotation.y += (Math.random() - 0.5) * k; }
     camera.getWorldDirection(fwd);
 
     // sky & fog
@@ -850,6 +899,21 @@ export function createRoom(canvas, sim, opts = {}) {
     weightPtr.position.y = 0.62 - 0.2 + s.weight * 0.4;
     baroNeedle.rotation.z = -(baroAng(sim.baroNeedle()) + Math.PI / 2);
     baroSetHand.rotation.z = -(baroAng(s.baroSet) + Math.PI / 2);
+    // fog signal: charge on the line, winch turning, key, and the report lighting the fog
+    { const F = s.fs, ca = Math.cos(JIB_A), sa = Math.sin(JIB_A), tipY = JIB_Y - 0.08;
+      const cy = CHARGE_LOW_Y + (tipY - 0.18 - CHARGE_LOW_Y) * F.hoist;
+      chargeMesh.visible = F.charge; chargeMesh.position.set(ca * JIB_TIP_R, cy, sa * JIB_TIP_R);
+      const top = tipY, bot = F.charge ? cy + 0.1 : tipY - 0.6;
+      jibLine.position.set(ca * JIB_TIP_R, (top + bot) / 2, sa * JIB_TIP_R); jibLine.scale.y = Math.max(0.01, top - bot);
+      if (F.hoisting) { winchArm.rotation.x -= dt * 9; winchDrum.rotation.x -= dt * 9; }
+      keyPress = Math.max(0, keyPress - dt * 4); keyPlunger.position.z = 0.035 - 0.025 * Math.min(1, keyPress * 2);
+      keyLamp.material.emissiveIntensity = F.charge && F.hoist >= 1 ? 1.5 + 0.5 * Math.sin(time * 6) : 0;
+      if (bang > 0) bang = Math.max(0, bang - dt * 1.6);
+      const bb2 = bang * bang;
+      bangLight.intensity = bb2 * 1500; bangFlash.material.opacity = Math.min(1, bb2 * 1.6); const fs = 3 + 26 * bang; bangFlash.scale.set(fs, fs, 1);
+      condMat.emissive.setRGB(1, 0.95, 0.85); condMat.emissiveIntensity = bb2 * 1.4; // the misted glazing lights up white
+      if (bang > 0) { hemi.intensity += bb2 * 1.6; for (const m of mist) m.sp.material.opacity = Math.min(0.85, m.sp.material.opacity + bb2 * 0.35); }
+    }
 
     // stopwatch
     swHand.visible = s.stopwatch.held; swDesk.visible = !s.stopwatch.held; swFaceDesk.visible = !s.stopwatch.held;

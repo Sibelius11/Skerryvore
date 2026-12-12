@@ -31,8 +31,19 @@ The job comes down to one rule: from sunset to sunrise, the light has to show it
   - **Wind.** Judged by ear on the glazing.
   - **Visibility.** Judged by which landmarks you can still see. It tells you how far your light is reaching tonight.
   - **Character, timed with the stopwatch.** You can't see your own light from outside, so timing it is how you check the machine runs at the right speed.
+- **Sound the fog signal once the steamer is lost.** In fog a ship can pass a mile off and never see the light, but sound still carries. Once the steamer to the south-west disappears (visibility poor), the keeper fires an explosive charge every 10 minutes until she can be seen again:
+  1. Take a charge from the **charge box** by the south-east window. It goes on the line.
+  2. Hold the **winch** on the sill to wind it right up the **jib** outside, clear of the lantern.
+  3. Press the **firing key**. It only fires once the charge is at the top, a safety interlock. A charge that goes off too close damages the light room, as one did at the Bell Rock.
+
+  The interval is the fog signal's own character, just as the flash is the light's. The log records when the signal started, any report that was overdue, and when it stopped.
 
 In the game the guide panel shows each of these reasons under the current step (the **Why** block). The log form repeats them for barometer, wind and visibility.
+
+## Historical notes
+- **Fog signal.** Skerryvore opened in 1844 with two fog bells, struck once every half minute. The 1954 fire set off fog-signal charges stored in the tower, so by then it used an explosive signal. I couldn't find the date of the change. Explosive (tonite) signals were the Northern Lighthouse Board's standard for rock stations: the Bell Rock had one from 1890, fired by battery and only once the charge was raised to the top of the lantern. The 10-minute interval is a game choice: the real Skerryvore interval isn't known here, and other stations used 5 to 20 minutes. All fog-signal tunables are in `C` (`FOG_SIGNAL_*`, `HOIST_SEC`).
+- **The light's character.** One flash every 10 seconds is today's character (since 1959). The original 1844 light was brightest once a minute, and what it showed in 1925 isn't confirmed. The game keeps 10 seconds because timing a one-minute flash with a stopwatch would be tedious.
+- **The burner.** The pressurised incandescent paraffin-vapour burner, methylated-spirit preheating and the working pressure of roughly 55–70 lb/in² match 1920s lighthouse practice. Skerryvore had an incandescent mantle by 1940.
 
 ## Tutorial
 The guide is on by default. A panel tells you the next action, the object you need pulses, and an arrow at the screen edge points to it when it's out of view. Once the light is lit, the guide switches to watch duties and shows pressure and clockwork meters. **H** hides it (on a phone, the ? / × button). To test the original notes-only version, open `index.html?tutorial=0`. Whether the guide was on is saved in each session's data (`tutorial`).
@@ -84,6 +95,7 @@ This data is anonymous and never leaves the browser. Each session is saved to `l
 - `hints`, `hintKeys`
 - `pressureLowGameMin`, `lensStoppedGameMin`, `lensSlowGameMin`
 - `floods`, `entriesWritten`, `entriesLate`, `entriesMissed`
+- `fogShots`, `fogStartLateGameMin` (if the signal started more than 4 game minutes after the steamer was lost), `fogOverdueGameMin`, `fogShotsClear` (fired when not needed), `fogShotsEarly`
 - `stayedToEnd`, `leftAtGameMin`: set on `beforeunload` if the player leaves early
 - `events`: a timestamped list, including stopwatch readings against the true flash period and wind/visibility choices against the truth
 

@@ -65,6 +65,15 @@ export const C = {
   BARO_STICK: 0.045,             // how far the needle can stick until you tap the glass
   BARO_TREND_EPS: 0.015,         // change smaller than this since last reading = steady
 
+  // ── Fog signal (explosive) ────────────────────────────
+  // Needed once the steamer is lost in the fog (visibility poor); stops when she can be seen again.
+  FOG_SIGNAL_INTERVAL_GAME_MIN: 10, // one report every ten minutes: the fog signal's own character
+  FOG_SIGNAL_GRACE_GAME_MIN: 2,     // later than interval + this = overdue, written up
+  FOG_START_GRACE_GAME_MIN: 4,      // time allowed to get the first charge off after the steamer goes
+  FOG_CLEAR_MARGIN: 0.03,           // fog must fall this far below the line before it counts as cleared
+  FOG_PREP_FROM: 0.35,              // charges can be readied from here (Tiree gone, fog coming)
+  HOIST_SEC: 2.6,                   // hold time to wind a charge right up the jib
+
   // ── Interaction ───────────────────────────────────────
   REACH_M: 3.0,
 };
@@ -87,6 +96,7 @@ const HINTS = {
   pressure: 'Pressure, lad.',
   entry: "It's past the hour. The book.",
   repreheat: 'Spirit again. And wait this time.',
+  fog: "Ye've lost the steamer. The fog signal, lad!",
 };
 
 export const hhmm = (min) => {
@@ -121,10 +131,13 @@ export function createSim({ dev = false } = {}) {
     baro: C.BARO_START, baroSet: C.BARO_START + C.BARO_FALL_PER_HOUR, baroStick: 0, baroTapped: true,
     incident: { stopFrom: null, slowFrom: null, lowFrom: null, lowMin: Infinity },
     hint: { key: null, since: 0, lastFired: -1e9, firedKey: null },
+    fogNeed: false,
+    fs: { charge: false, hoist: 0, hoisting: false, lastShot: null, shots: 0, sounding: false, needFrom: null, gapFrom: null },
     metrics: {
       startedAt: new Date().toISOString(), lightingUpSec: null, hints: 0, hintKeys: [],
       pressureLowGameMin: 0, lensStoppedGameMin: 0, lensSlowGameMin: 0, floods: 0,
       entriesWritten: 0, entriesMissed: 0, entriesLate: 0, stayedToEnd: false, leftAtGameMin: null,
+      fogShots: 0, fogStartLateGameMin: null, fogOverdueGameMin: 0, fogShotsClear: 0, fogShotsEarly: 0,
       events: [],
     },
   };
@@ -156,6 +169,7 @@ export function createSim({ dev = false } = {}) {
   const trueVis = () => { const f = fog(); return f < C.VIS_GOOD_MAX ? 'Good' : f < C.VIS_MODERATE_MAX ? 'Moderate' : f < C.VIS_POOR_MAX ? 'Poor' : 'Thick fog'; };
   const trueTrend = () => { const d = s.baro - s.baroSet; return d < -C.BARO_TREND_EPS ? 'Falling' : d > C.BARO_TREND_EPS ? 'Rising' : 'Steady'; };
   const baroNeedle = () => s.baro + (s.baroTapped ? 0 : s.baroStick);
+  const fogDueAt = () => (s.fs.sounding ? s.fs.lastShot + C.FOG_SIGNAL_INTERVAL_GAME_MIN : s.fs.needFrom);
   const baroOptions = () => { const r = Math.round(s.baro / 0.05) * 0.05; return [r - 0.05, r, r + 0.05].map(v => v.toFixed(2)); };
 
   // ── Log ───────────────────────────────────────────────
@@ -275,13 +289,56 @@ export function createSim({ dev = false } = {}) {
       if (s.hourly) return { open: 'entry' };
       return { open: 'read' };
     },
+    // Fog signal: take a charge from the box onto the jib's line, wind it up the jib, fire with the key.
+    takeCharge() {
+      if (s.ended) return;
+      if (s.fs.charge) return msg(s.fs.hoist >= 1 ? 'There’s one up the jib already.' : 'There’s one on the line already. Wind her up.');
+      if (fog() < C.FOG_PREP_FROM && !s.fogNeed) return msg('Clear as a bell out there. No call for that.');
+      s.fs.charge = true; s.fs.hoist = 0;
+      emit('chargeHooked'); record('chargeHooked');
+    },
+    hoistDown() {
+      if (s.ended) return;
+      if (!s.fs.charge) return msg('Nothing on the line. A charge from the box first.');
+      if (s.fs.hoist >= 1) return msg('She’s right up.');
+      s.fs.hoisting = true; emit('hoistStart');
+    },
+    hoistUp() { if (s.fs.hoisting) { s.fs.hoisting = false; emit('hoistStop'); } },
+    fire() {
+      if (s.ended) return;
+      const F = s.fs;
+      if (!F.charge) { emit('keyClick'); return msg('Nothing on the jib.'); }
+      if (F.hoist < 1) { emit('keyClick'); return msg('She’ll no’ fire till she’s right up.'); }
+      const g = s.gameMin;
+      const early = F.sounding && g - F.lastShot < C.FOG_SIGNAL_INTERVAL_GAME_MIN - 1.5;
+      F.charge = false; F.hoist = 0; F.shots++; s.metrics.fogShots++;
+      emit('fogBang');
+      record('fogShot', { fog: +fog().toFixed(2), need: s.fogNeed, early });
+      if (!s.fogNeed) {
+        s.metrics.fogShotsClear++;
+        msg(fog() < C.VIS_MODERATE_MAX - C.FOG_CLEAR_MARGIN ? 'Ye can see the steamer from here. That was a charge wasted.' : 'Near enough, but she’s no’ gone yet. Wait for the steamer to go.');
+        return;
+      }
+      if (early) { s.metrics.fogShotsEarly++; msg('Too soon. Every ten minutes, mind. That’s her signal.'); }
+      if (!F.sounding) {
+        F.sounding = true;
+        const late = Math.round(g - F.needFrom);
+        if (late > C.FOG_START_GRACE_GAME_MIN) { s.metrics.fogStartLateGameMin = late; write(`Visibility poor from ${hhmm(F.needFrom)}. Fog signal not started till ${hhmm(g)}.`, { min: g }); }
+        else write('Visibility poor, steamer lost to view. Fog signal started.', { min: g });
+      } else if (F.gapFrom != null) {
+        const n = Math.max(1, Math.round(g - F.gapFrom));
+        write(`Fog signal overdue ${mins(n)}; fired.`, { min: F.gapFrom });
+        record('fogOverdue', { minutes: n }); F.gapFrom = null;
+      }
+      F.lastShot = g;
+    },
     setWind(v) { if (s.hourly) { s.hourly.wind = v; emit('entryChanged'); } },
     setVis(v) { if (s.hourly) { s.hourly.vis = v; emit('entryChanged'); } },
     writeEntry() {
       const h = s.hourly; if (!h || !h.baro || !h.trend || !h.wind || !h.vis || h.char == null) return false;
       const late = s.gameMin - h.due > C.ENTRY_LATE_GAME_MIN;
       const ch = h.char;
-      const text = `Bar. ${h.baro}, ${h.trend.toLowerCase()}. Wind ${h.wind.toLowerCase()}, S.W. Visibility ${h.vis.toLowerCase()}. Character 1 flash in ${ch.toFixed(1)} sec.` + (late ? ` (Written ${hhmm(s.gameMin)}.)` : '');
+      const text = `Bar. ${h.baro}, ${h.trend.toLowerCase()}. Wind ${h.wind.toLowerCase()}, S.W. Visibility ${h.vis.toLowerCase()}. Character 1 flash in ${ch.toFixed(1)} sec.` + (s.fs.sounding ? ' Fog signal sounding.' : '') + (late ? ` (Written ${hhmm(s.gameMin)}.)` : '');
       write(text, { min: h.due, by: 'player' });
       s.metrics.entriesWritten++; if (late) s.metrics.entriesLate++;
       record('entry', { due: hhmm(h.due), late, wind: h.wind, trueWind: trueWind(), vis: h.vis, trueVis: trueVis(), char: ch, truePeriod: isFinite(flashPeriod()) ? +flashPeriod().toFixed(2) : null });
@@ -352,6 +409,18 @@ export function createSim({ dev = false } = {}) {
     }
   }
 
+  function fogIncidents(dGame) {
+    const F = s.fs, g = s.gameMin;
+    if (F.sounding && s.fogNeed) {
+      const due = F.lastShot + C.FOG_SIGNAL_INTERVAL_GAME_MIN;
+      if (g > due + C.FOG_SIGNAL_GRACE_GAME_MIN) { if (F.gapFrom == null) { F.gapFrom = due; record('fogOverdueStart'); } s.metrics.fogOverdueGameMin += dGame; }
+    }
+    if (F.sounding && !s.fogNeed && g - F.lastShot >= C.FOG_SIGNAL_INTERVAL_GAME_MIN) {
+      F.sounding = false; F.gapFrom = null;
+      write('Visibility improved, steamer in sight again. Fog signal stopped.', { min: g });
+    }
+  }
+
   // ── Hints ─────────────────────────────────────────────
   function stuckKey() {
     if (s.phase === 'lighting') {
@@ -372,6 +441,7 @@ export function createSim({ dev = false } = {}) {
       return 'log';
     }
     if (s.phase === 'watch') {
+      if (s.fogNeed && s.gameMin > fogDueAt() + 1.5) return 'fog:' + s.fs.shots;
       if (s.lit && s.pressure < C.PRESSURE_BAND_LOW - 3) return 'pressure';
       if (s.weight < 0.05 || (s.everTurned && s.lensSpeed < 0.3)) return 'wind';
       if (s.hourly && s.gameMin - s.hourly.due > 12) return 'entry';
@@ -447,6 +517,19 @@ export function createSim({ dev = false } = {}) {
     if (s.lit && s.everTurned && s.lensSpeed < 0.05) s.metrics.lensStoppedGameMin += dGame;
     if (s.lit && s.everTurned && s.lensSpeed >= 0.05 && target > 0 && target < 0.985) s.metrics.lensSlowGameMin += dGame;
 
+    // Fog signal: hoisting, and whether one is needed (with a margin so a passing thinning doesn't count)
+    const F = s.fs;
+    if (F.hoisting && F.charge) {
+      const before = F.hoist;
+      F.hoist = Math.min(1, F.hoist + dt / C.HOIST_SEC);
+      if (Math.floor(F.hoist * 12) !== Math.floor(before * 12)) emit('hoistStep');
+      if (F.hoist >= 1) { F.hoisting = false; emit('hoistStop'); emit('hoistTop'); }
+    }
+    const fv = fog();
+    if (!s.fogNeed && fv >= C.VIS_MODERATE_MAX) { s.fogNeed = true; F.needFrom = s.gameMin; record('fogNeeded'); emit('fogNeeded'); }
+    else if (s.fogNeed && fv < C.VIS_MODERATE_MAX - C.FOG_CLEAR_MARGIN) { s.fogNeed = false; record('fogCleared'); }
+    if (s.phase === 'watch' || s.lit) fogIncidents(dGame);
+
     incidents();
 
     // Hourly entries
@@ -470,13 +553,16 @@ export function createSim({ dev = false } = {}) {
     if (I.stopFrom != null) write(`Machine ran down. Light stopped ${mins(Math.max(1, Math.round(s.gameMin - I.stopFrom)))}; not rewound by end of watch.`, { min: I.stopFrom, sound: false });
     if (I.lowFrom != null && Math.round(s.gameMin - I.lowFrom) >= C.PRESSURE_LOG_MIN_GAME_MIN) write(`Pressure let fall ${mins(Math.round(s.gameMin - I.lowFrom))}; still low at end of watch.`, { min: I.lowFrom, sound: false });
     if (s.hourly) { write('No entry made.', { min: s.hourly.due, sound: false }); s.metrics.entriesMissed++; s.hourly = null; }
+    const F = s.fs;
+    if (s.fogNeed && !F.sounding && F.needFrom != null) write(`Visibility poor from ${hhmm(F.needFrom)}. Fog signal not sounded this watch.`, { min: F.needFrom, sound: false });
+    if (F.gapFrom != null) write(`Fog signal overdue ${mins(Math.max(1, Math.round(s.gameMin - F.gapFrom)))} at end of watch.`, { min: F.gapFrom, sound: false });
     let close;
     if (!s.lit) close = 'Light not lit this watch.';
     else {
       const b = brightness();
       const light = b > 0.9 ? 'burning bright' : b > 0.5 ? 'burning dim' : 'burning very low';
       const ch = s.lensSpeed < 0.05 ? 'lens stopped' : s.lensSpeed < 0.985 ? 'character slow' : 'character correct';
-      close = `Light ${light}, ${ch}. Watch ended.`;
+      close = `Light ${light}, ${ch}.${F.sounding && F.gapFrom == null ? ' Fog signal sounding.' : ''} Watch ended.`;
     }
     write(close, { min: C.END_MIN, sound: false });
     s.ended = true; s.phase = 'ended';
@@ -491,7 +577,7 @@ export function createSim({ dev = false } = {}) {
   function saveMetrics() {
     try {
       const all = JSON.parse(localStorage.getItem(KEY) || '[]');
-      const m = { ...s.metrics, pressureLowGameMin: Math.round(s.metrics.pressureLowGameMin), lensStoppedGameMin: Math.round(s.metrics.lensStoppedGameMin), lensSlowGameMin: Math.round(s.metrics.lensSlowGameMin) };
+      const m = { ...s.metrics, pressureLowGameMin: Math.round(s.metrics.pressureLowGameMin), lensStoppedGameMin: Math.round(s.metrics.lensStoppedGameMin), lensSlowGameMin: Math.round(s.metrics.lensSlowGameMin), fogOverdueGameMin: Math.round(s.metrics.fogOverdueGameMin) };
       if (sessionIndex == null) { sessionIndex = all.length; all.push(m); } else all[sessionIndex] = m;
       localStorage.setItem(KEY, JSON.stringify(all.slice(-50)));
     } catch (e) { /* storage unavailable: fine */ }
@@ -512,7 +598,7 @@ export function createSim({ dev = false } = {}) {
   return {
     s, act, update, skip, leaving, end,
     on: (f) => listeners.push(f),
-    fog, brightness, pressureFactor, flashPeriod, curtainsOpen, trueVis, trueWind, trueTrend, baroNeedle, baroOptions,
+    fog, fogDueAt, brightness, pressureFactor, flashPeriod, curtainsOpen, trueVis, trueWind, trueTrend, baroNeedle, baroOptions,
     yellowness: () => (s.lit ? 1 - pressureFactor() : 0),
     spittingRate: () => (s.spirit === 'burning' ? clamp(1 - s.vapHeat, 0, 1) : 0),
     metricsKey: KEY,

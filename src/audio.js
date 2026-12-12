@@ -231,6 +231,26 @@ export function createAudio() {
         tone({ at: pos.hatch, f: 62, type: 'sawtooth', dur: 1.0, attack: 0.4, vol: 0.025, when: w, filter: filt('lowpass', 250) });
       }
     },
+    // Fog signal
+    winch() { // a heavier ratchet than the clockwork's, and the line creaking
+      burst({ at: pos.winch, f: 1900 + Math.random() * 400, q: 5, dur: 0.02, vol: 0.22 });
+      tone({ at: pos.winch, f: 230 + Math.random() * 40, f2: 300, type: 'sawtooth', dur: 0.09, vol: 0.02, filter: filt('bandpass', 700, 3) });
+    },
+    hoistTop() { tone({ at: pos.winch, f: 130, f2: 80, dur: 0.15, vol: 0.35 }); burst({ at: pos.winch, f: 1500, q: 3, dur: 0.05, vol: 0.2 }); },
+    chargeHooked() { burst({ at: pos.fogBox, f: 300, type: 'lowpass', dur: 0.15, vol: 0.4, src: 'brown' }); burst({ at: pos.fogBox, f: 2600, q: 4, dur: 0.03, vol: 0.12, when: 0.18 }); },
+    keyClick() { burst({ at: pos.fireKey, f: 3000, q: 6, dur: 0.02, vol: 0.25 }); burst({ at: pos.fireKey, f: 1200, q: 3, dur: 0.03, vol: 0.12, when: 0.05 }); },
+    fogBang() { // the report: a crack, a deep thump, the glazing rattling, then the sound rolling away over the sea
+      S.keyClick();
+      const at = pos.jib;
+      burst({ at, f: 2500, q: 0.5, dur: 0.09, attack: 0.001, vol: 1.0, when: 0.12 });
+      tone({ at, f: 70, f2: 24, dur: 1.4, attack: 0.004, vol: 1.0, when: 0.12 });
+      burst({ at, f: 500, type: 'lowpass', dur: 1.6, attack: 0.005, vol: 1.0, src: 'brown', when: 0.12 });
+      burst({ at: null, f: 320, type: 'lowpass', dur: 1.2, attack: 0.005, vol: 0.55, src: 'brown', when: 0.13 }); // felt through the tower
+      for (let i = 0; i < 14; i++) burst({ at: null, f: 2500 + Math.random() * 3000, q: 7, dur: 0.02 + Math.random() * 0.03, vol: 0.05 + Math.random() * 0.07, when: 0.15 + i * 0.03 + Math.random() * 0.02 });
+      const { fl, t0 } = burst({ at: null, f: 220, type: 'lowpass', dur: 4.5, attack: 0.35, vol: 0.4, src: 'brown', when: 0.4 });
+      fl.frequency.setValueAtTime(260, t0); fl.frequency.linearRampToValueAtTime(90, t0 + 4.5);
+      burst({ at: null, f: 160, type: 'lowpass', dur: 2.5, attack: 0.2, vol: 0.18, src: 'brown', when: 2.2 }); // echo off the fog bank
+    },
     gull() {
       const at = [Math.random() * 40 - 20, 4 + Math.random() * 10, Math.random() * 40 - 20];
       const calls = 2 + Math.floor(Math.random() * 4);

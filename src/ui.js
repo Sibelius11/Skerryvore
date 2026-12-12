@@ -68,6 +68,9 @@ const CSS = `
 #guide .bar i.bad { background: #c8553d; }
 #guide .bar em { position: absolute; top: 0; bottom: 0; background: rgba(120,170,100,.35); }
 #guide .keys { margin-top: 9px; padding-top: 7px; border-top: 1px solid rgba(232,224,204,.1); font-size: 12px; color: rgba(232,224,204,.45); }
+#bangfx { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at 75% 20%, rgba(255,248,230,.95), rgba(255,236,200,.55) 45%, rgba(255,230,190,.25)); mix-blend-mode: screen; }
+#bangfx.go { animation: bang 0.9s ease-out; }
+@keyframes bang { 0% { opacity: 0; } 6% { opacity: .85; } 100% { opacity: 0; } }
 #gmark { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2px solid rgba(255,216,138,.85); border-radius: 50%; display: none; animation: gpulse 1.4s ease-in-out infinite; }
 @keyframes gpulse { 50% { transform: scale(1.35); opacity: .45; } }
 #garrow { position: absolute; display: none; padding: 5px 10px; background: rgba(12,14,16,.75); border: 1px solid rgba(255,216,138,.5); border-radius: 14px; color: #ffd88a; font-size: 13px; white-space: nowrap; transform: translate(-50%,-50%); }
@@ -119,7 +122,7 @@ export function createUI({ sim, dev, mobile, onStart, requestLock, exitLock, tut
     <div class="overlay" id="ovBook"><div class="paper book"><button class="close" id="bookClose" aria-label="Close">&times;</button><h2>Skerryvore. Watch Log.</h2><div id="bookEntries"></div><div id="form" class="form"></div></div></div>
     <div id="title"><h1>SKERRYVORE</h1><div class="deco"></div><div class="sub1">1925 &middot; Night One</div><div class="deco"></div><p>Best with sound.</p><div class="go">${mobile ? 'Tap to begin' : 'Click to begin'}</div></div>
     <div id="end"><div class="paper book"><h2>Skerryvore. Watch Log.</h2><div id="endEntries"></div></div><div class="last">Relief at the next watch. Turn in.</div></div>
-    <div id="guide"></div><div id="gmark"></div><div id="garrow"></div><button id="gtoggle" aria-label="Show or hide the guide">?</button>
+    <div id="bangfx"></div><div id="guide"></div><div id="gmark"></div><div id="garrow"></div><button id="gtoggle" aria-label="Show or hide the guide">?</button>
     ${dev ? '<div id="dev"></div>' : ''}`;
   const $ = (id) => document.getElementById(id);
   const xhair = $('xhair'), sub = $('sub'), ink = $('ink'), lockhint = $('lockhint');
@@ -216,7 +219,7 @@ export function createUI({ sim, dev, mobile, onStart, requestLock, exitLock, tut
       <div class="row"><span class="lab">Wind</span><span>${opts(WIND_OPTIONS, h.wind, 'wind')}</span>
         <span class="why">Listen to the wind on the glazing. <b>Calm</b>: no sound at all. <b>Light air</b>: barely a whisper. <b>Light breeze</b>: a steady breathing on the glass, the odd soft whistle. <b>Moderate breeze</b>: a constant moan and whistle. Why it’s recorded: with the glass, the wind is your forecast. A rising wind and a falling glass mean a blow is coming.</span></div>
       <div class="row"><span class="lab">Visibility</span><span>${opts(VIS_OPTIONS, h.vis, 'vis')}</span>
-        <span class="why">Look out through the glass. <b>Good</b>: Tiree on the horizon to the north-east, its cottage lights showing. <b>Moderate</b>: Tiree gone, but the steamer to the south-west still shows her lights. <b>Poor</b>: the steamer gone; only the surf breaking white on the reef below. <b>Thick fog</b>: not even the surf. The beam stops short in the murk. Why it’s recorded: it is how far your light reaches tonight. The landmarks tell you, because you can’t see your own beam from a ship.</span></div>
+        <span class="why">Look out through the glass. <b>Good</b>: Tiree on the horizon to the north-east, its cottage lights showing. <b>Moderate</b>: Tiree gone, but the steamer to the south-west still shows her lights. <b>Poor</b>: the steamer gone; only the surf breaking white on the reef below. <b>Thick fog</b>: not even the surf. The beam stops short in the murk. Why it’s recorded: it is how far your light reaches tonight. The landmarks tell you, because you can’t see your own beam from a ship. Once the steamer is gone, the fog signal has to be sounding.</span></div>
       <div class="row"><span class="lab">Character</span>${h.char != null ? `<span class="val">1 flash in ${h.char.toFixed(1)} sec</span>` : '<span class="todo">not timed yet: pick up the stopwatch on the desk</span>'}
         <span class="why">Seconds from one flash to the next. Skerryvore shows <b>one white flash every 10 seconds</b>; that is how ships know which light they are looking at. Slower than 10 means the clockwork needs winding.</span></div>
       ${ready ? '<button class="write" id="writeIt">Write it up</button>' : ''}`;
@@ -243,6 +246,8 @@ export function createUI({ sim, dev, mobile, onStart, requestLock, exitLock, tut
     if (type === 'stopwatchStop') say(`${d.reading.toFixed(1)} seconds.`);
     if (type === 'stopwatchHeld' && d.held && !sim.s.metrics._swTold) { sim.s.metrics._swTold = true; say(mobile ? 'Tap to start her. Tap again to stop.' : 'Click to start her. Click again to stop.'); }
     if (type === 'end') showEnd();
+    if (type === 'fogBang') { const f = $('bangfx'); f.classList.remove('go'); void f.offsetWidth; setTimeout(() => f.classList.add('go'), 120); }
+    if (type === 'fogNeeded' && sim.s.phase === 'watch') say('The steamer’s gone. Lost her in the fog.');
   });
 
   function showEnd() {
@@ -262,7 +267,7 @@ export function createUI({ sim, dev, mobile, onStart, requestLock, exitLock, tut
   addEventListener('keydown', (e) => { if (e.code === 'KeyH' && started) setGuide(!guideOn); });
   gBtn.addEventListener('click', (e) => { e.stopPropagation(); setGuide(!guideOn); });
   gBtn.addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); setGuide(!guideOn); });
-  const NAMES = { can: 'spirit can', cup: 'spirit cup', mantle: 'burner', valve: 'valve wheel', pump: 'pump', gauge: 'gauge', crank: 'winding handle', brake: 'brake lever', log: 'log book', stopwatch: 'stopwatch', baro: 'barometer' };
+  const NAMES = { fogbox: 'charge box', winch: 'winch', firekey: 'firing key', can: 'spirit can', cup: 'spirit cup', mantle: 'burner', valve: 'valve wheel', pump: 'pump', gauge: 'gauge', crank: 'winding handle', brake: 'brake lever', log: 'log book', stopwatch: 'stopwatch', baro: 'barometer' };
   const tap = mobile ? 'Tap' : 'Click', hold = mobile ? 'Press and hold' : 'Hold the mouse button on';
   const LIGHT_STEPS = ['Draw back the curtains', 'Preheat the burner', 'Pump up the pressure', 'Open the valve & light the mantle', 'Brake off & wind the clockwork', 'Write “Light lit” in the log'];
 
@@ -288,6 +293,12 @@ export function createUI({ sim, dev, mobile, onStart, requestLock, exitLock, tut
     allWell: 'The whole job, in one line: the light must show its proper character, bright and correct, from sunset to sunrise without a break. Everything you do on watch serves that.',
     windSoon: 'A full wind lasts a little over half an hour. Winding before it runs down means the lens never slows, so the character never drifts.',
     pumpSoon: 'A few strokes now keep the pressure in the band. Leave it until it drops out of the band and the light has already gone dim.',
+    fogStart: 'In fog a ship can pass a mile off and never see the light. Sound carries where light can’t, so once the steamer is lost to view the rock has to announce itself by ear. Skerryvore’s first fog signal, in 1844, was a pair of bells, and they carried poorly. An explosive report carries much further.',
+    fogCharge: 'Each report is a fresh charge of tonite, a guncotton explosive. It goes on the jib’s line here and is wound up outside, well clear of the lantern.',
+    fogHoist: 'The charge has to be right at the top of the jib, clear of the glass, before it will fire: the firing circuit is only made at the top. At the Bell Rock lighthouse a charge once went off too soon and badly damaged the light room.',
+    fogFire: 'A fog signal has its own character, like the light: here, one report every ten minutes. A navigator who hears it and times the gap knows which rock he is near, and that he is too close.',
+    fogWait: 'Between reports the rest of the watch goes on. In thinner patches the light may still be seen, so the lamp and the clockwork matter as much as ever.',
+    fogSoon: 'The fog is thickening: Tiree has gone already. When the steamer to the south-west disappears too, the fog signal has to start. You can get a charge out of the box and onto the line now.',
   };
 
   function guideState() {
@@ -337,8 +348,27 @@ export function createUI({ sim, dev, mobile, onStart, requestLock, exitLock, tut
       const due = s.hourly;
       const stopped = s.everTurned && s.lensSpeed < 0.3;
       let doTxt, sub = '', why = '', targets = [], urgent = true;
+      // Fog signal: what to do next with it, if anything, and when the next report is due
+      const F = s.fs, dueIn = s.fogNeed ? sim.fogDueAt() - s.gameMin : Infinity;
+      const ready = F.charge && F.hoist >= 1;
+      const fogStep = () => {
+        if (!F.charge) return [`${tap} the <b>charge box</b> on the floor by the south-east window to put a charge on the line.`, 'fogbox', WHY.fogCharge];
+        if (F.hoist < 1) return [`${hold} the <b>winch</b> on the sill until the charge is right at the top of the jib outside.`, 'winch', WHY.fogHoist];
+        return [`${tap} the <b>firing key</b> on the window frame.`, 'firekey', WHY.fogFire];
+      };
+      const fogNote = s.fogNeed && F.sounding ? `Fog signal: next report at ${hhmm(sim.fogDueAt())}${ready ? ', charge is up' : ''}.` : '';
       if (stopped || s.weight <= 0.02) { doTxt = `The clockwork has run down and the lens has stopped. ${hold} the <b>winding handle</b> now.`; targets = ['crank']; why = WHY.stopped; }
       else if (s.pressure < C_.PRESSURE_BAND_LOW) { doTxt = `Pressure has fallen below the green band (now ${p}). ${hold} the <b>pump</b> back up to the red mark.`; targets = ['pump']; why = WHY.pressureLow; }
+      else if (s.fogNeed && !F.sounding) {
+        const [t, id, w] = fogStep();
+        doTxt = `The steamer is lost in the fog. <b>Start the fog signal.</b> ${t}`; targets = [id]; why = F.charge ? w : WHY.fogStart;
+        sub = 'Charge from the box → winch it up the jib → firing key.';
+      }
+      else if (s.fogNeed && (dueIn <= 0 || (!ready && dueIn <= 3))) {
+        const [t, id, w] = fogStep();
+        doTxt = (dueIn <= 0 ? `Fog signal due${dueIn < -1 ? ` (${Math.round(-dueIn)} min late)` : ''}. ` : `Fog signal due at ${hhmm(sim.fogDueAt())}. Get ready: `) + t;
+        targets = [id]; why = w; urgent = dueIn <= 0;
+      }
       else if (due) {
         const h = due;
         const items = [[!!h.baro, `${tap} the <b>barometer</b> on the window frame by the desk. Tap the glass, read the needle, and compare it with the brass hand`, 'baro', 'Read the barometer (reading + rising/falling)', WHY.baro],
@@ -349,9 +379,13 @@ export function createUI({ sim, dev, mobile, onStart, requestLock, exitLock, tut
         sub = items.map(i => (i[0] ? '✓ ' : '◦ ') + i[3]).join('<br>');
         why = next[4];
         targets = [next[2]]; if (next[2] === 'log' && s.stopwatch.held) sub += '<br>(Clicking the book puts the stopwatch down.)';
+        if (fogNote) sub += '<br>' + fogNote;
       } else if (s.weight < 0.3) { doTxt = `The weight is getting low. Give the <b>winding handle</b> a good wind.`; targets = ['crank']; urgent = false; why = WHY.windSoon; }
       else if (s.pressure < C_.PRESSURE_BAND_LOW + 4) { doTxt = `Pressure is easing (${p}). A few strokes of the <b>pump</b> will keep her bright.`; targets = ['pump']; urgent = false; why = WHY.pumpSoon; }
+      else if (s.fogNeed) { doTxt = `Fog signal sounding. Keep the lamp and clockwork going between reports.`; sub = fogNote; urgent = false; why = WHY.fogWait; }
+      else if (sim.fog() >= C_.FOG_PREP_FROM && !F.charge) { doTxt = `Fog coming in. Watch the steamer to the south-west: when she disappears, the fog signal starts.`; sub = `Next log entry at ${hhmm(s.nextHour)}.`; urgent = false; why = WHY.fogSoon; targets = ['fogbox']; }
       else { doTxt = `All well. Keep the pressure in the green band and wind the clockwork every half hour.`; sub = `Next log entry at ${hhmm(s.nextHour)}.`; urgent = false; why = WHY.allWell; }
+      if (fogNote && !sub.includes('Fog signal:') && !doTxt.includes('Fog signal')) sub = (sub ? sub + '<br>' : '') + fogNote;
       return { head: 'On watch', right: hhmm(s.gameMin), doTxt, sub, why, targets, meters: true, urgent };
     }
     return null;
@@ -372,7 +406,9 @@ export function createUI({ sim, dev, mobile, onStart, requestLock, exitLock, tut
     if (g.meters) {
       const pr = Math.min(100, s.pressure), lo = C.PRESSURE_BAND_LOW, hi = C.PRESSURE_RED;
       html += `<div class="meters"><span>Pressure</span><div class="bar"><em style="left:${lo}%;width:${hi - lo}%"></em><i class="${s.pressure < lo ? 'bad' : ''}" style="width:${pr}%"></i></div>
-        <span>Clockwork</span><div class="bar"><i class="${s.weight < 0.15 ? 'bad' : ''}" style="width:${Math.round(s.weight * 100)}%"></i></div></div>`;
+        <span>Clockwork</span><div class="bar"><i class="${s.weight < 0.15 ? 'bad' : ''}" style="width:${Math.round(s.weight * 100)}%"></i></div>`
+        + (s.fogNeed && s.fs.sounding ? (() => { const left = Math.max(0, (sim.fogDueAt() - s.gameMin) / C.FOG_SIGNAL_INTERVAL_GAME_MIN); return `<span>Fog signal</span><div class="bar"><i class="${left <= 0 ? 'bad' : ''}" style="width:${left <= 0 ? 100 : Math.round(left * 100)}%"></i></div>`; })() : '')
+        + '</div>';
     }
     html += `<div class="keys">${mobile ? 'Drag to look · tap to use · tap the floor to walk · ? hides this guide' : 'Mouse: look · Click: use · WASD: walk · H: hide this guide'}</div>`;
     if (html !== lastGuideHtml) { gEl.innerHTML = html; lastGuideHtml = html; }

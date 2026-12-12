@@ -127,6 +127,11 @@ sim.on((type, d) => {
     case 'stopwatchStart': case 'stopwatchStop': S.stopwatch(); break;
     case 'stopwatchHeld': S.pickup(); break;
     case 'baro': S.baro(); break;
+    case 'hoistStep': S.winch(); break;
+    case 'hoistTop': S.hoistTop(); break;
+    case 'chargeHooked': S.chargeHooked(); break;
+    case 'keyClick': S.keyClick(); break;
+    case 'fogBang': S.fogBang(); break;
     case 'hint': S.knock(); S.voice(d.text); break;
   }
 });

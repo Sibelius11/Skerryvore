@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Skerryvore — Night 1</title>
+<meta name="claude:search" content="A first-person 3D prototype set in the lantern room of a Scottish lighthouse in 1925. You open the curtains, preheat and light a paraffin lamp, pump pressure, wind the clockwork that turns the lens, and keep an honest watch log through a foggy night. Greybox visuals with synthesised sea, wind and machinery sounds. A slow, procedural tending game.">
+<link rel="stylesheet" href="./vendor/fonts/fonts.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #07090b; overflow: hidden; overscroll-behavior: none; touch-action: none; }
+  canvas#c { display: block; width: 100vw; height: 100vh; height: 100dvh; }
+  /* Phones: the 1930s grade in CSS instead of a post-processing pass */
+  body.lowfx canvas#c { filter: saturate(0.9) contrast(1.05); }
+  #filmfx { position: fixed; inset: 0; pointer-events: none; display: none; background: radial-gradient(ellipse at center, transparent 45%, rgba(10,6,2,0.55) 100%); }
+  body.lowfx #filmfx { display: block; }
+  #filmfx::after { content: ''; position: absolute; inset: -50%; opacity: .09; background-image: var(--grain); animation: grain 0.5s steps(4) infinite; }
+  @keyframes grain { 0% { transform: translate(0,0); } 25% { transform: translate(-7%,4%); } 50% { transform: translate(5%,-6%); } 75% { transform: translate(-3%,-2%); } }
+</style>
+<script type="importmap">
+  { "imports": {
+    "three": "./vendor/three/three.module.min.js",
+    "three/addons/": "./vendor/three/addons/"
+  } }
+</script>
+</head>
+<body>
+<div id="boot" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:#d9c49a;font:16px Georgia,serif;letter-spacing:.2em;text-transform:uppercase;text-align:center;padding:20px">Loading the lantern room…</div>
+<script>
+  // If anything fails while loading, say so on screen instead of leaving a black page.
+  window.__bootErrors = [];
+  window.__bootFail = function (msg) {
+    var b = document.getElementById('boot'); if (!b) return;
+    window.__bootErrors.push(String(msg));
+    b.style.letterSpacing = '0'; b.style.textTransform = 'none';
+    b.innerHTML = '<div style="font-size:18px">The prototype could not start.</div><div style="font:13px/1.5 ui-monospace,Menlo,monospace;color:#e8a080;max-width:720px;white-space:pre-wrap"></div>';
+    b.lastChild.textContent = window.__bootErrors.join('\n');
+  };
+  addEventListener('error', function (e) {
+    var t = e.target; if (t && t !== window && (t.src || t.href)) window.__bootFail('Could not load ' + (t.src || t.href));
+    else if (e.message) window.__bootFail(e.message);
+  }, true);
+  addEventListener('unhandledrejection', function (e) { window.__bootFail((e.reason && (e.reason.stack || e.reason.message)) || e.reason); });
+  setTimeout(function () { if (document.getElementById('boot') && !window.__bootErrors.length) window.__bootFail('Still loading after 20 seconds. Try reloading the page.'); }, 20000);
+</script>
+<canvas id="c"></canvas>
+<div id="filmfx"></div>
+<div id="ui"></div>
+<script type="module">
+let mods;
+try {
+  mods = await Promise.all(['./src/systems.js', './src/room.js', './src/audio.js', './src/ui.js'].map(p => import(p)));
+} catch (e) {
+  window.__bootFail('Loading the game code failed: ' + (e && (e.message || e)));
+  // Say which file is missing: check each one the game needs.
+  const urls = ['./src/systems.js', './src/room.js', './src/look.js', './src/audio.js', './src/ui.js', './vendor/three/three.module.min.js',
+    ...['utils/BufferGeometryUtils.js', 'postprocessing/EffectComposer.js', 'postprocessing/RenderPass.js', 'postprocessing/ShaderPass.js', 'postprocessing/OutputPass.js', 'postprocessing/UnrealBloomPass.js', 'postprocessing/Pass.js', 'postprocessing/MaskPass.js', 'shaders/CopyShader.js', 'shaders/LuminosityHighPassShader.js', 'shaders/OutputShader.js'].map(x => './vendor/three/addons/' + x)];
+  const res = await Promise.all(urls.map(u => fetch(u, { cache: 'no-store' }).then(r => `${r.status}  ${u}`, err => `FAILED  ${u}  (${err.message})`)));
+  window.__bootFail(res.join('\n'));
+  throw e;
+}
+const [{ createSim, C }, { createRoom, POS }, { createAudio }, { createUI }] = mods;
+
+const params = new URLSearchParams(location.search);
+const dev = params.has('dev') || location.hash.replace('#', '').split('-').includes('dev'); // the artifact viewer passes only #names
+const mobile = matchMedia('(pointer: coarse)').matches;
+const canvas = document.getElementById('c');
+{ // film grain for the low tier, which skips post-processing (the tier toggles body.lowfx)
+  const n = document.createElement('canvas'); n.width = n.height = 128; const g = n.getContext('2d'); const im = g.createImageData(128, 128);
+  for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+  g.putImageData(im, 0, 0); document.getElementById('filmfx').style.setProperty('--grain', `url(${n.toDataURL()})`);
+}
+
+// Handwriting fonts must be ready before the book and notes are drawn to canvas.
+await Promise.race([
+  Promise.all(['24px "Cedarville Cursive"', '22px "Homemade Apple"', '20px "Limelight"', '20px "Poiret One"'].map(f => document.fonts.load(f))),
+  new Promise(r => setTimeout(r, 2500)),
+]);
+
+const sim = createSim({ dev });
+const audio = createAudio();
+let started = false;
+
+const requestLock = () => { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} };
+const exitLock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
+
+const ui = createUI({
+  sim, dev, mobile, requestLock, exitLock,
+  tutorial: params.get('tutorial') !== '0',
+  onStart() {
+    started = true;
+    if (dev && location.hash.replace('#', '').split('-').includes('bench')) setTimeout(bench, 300);
+    audio.init(POS, mobile);
+    if (!mobile) requestLock();
+  },
+});
+const room = createRoom(canvas, sim, {
+  mobile, dev,
+  active: () => started && !ui.overlayOpen() && !sim.s.ended,
+  requestLock,
+  onLog: (r) => ui.openLog(r),
+  onNote: (k) => ui.openNote(k),
+});
+ui.attachRoom(room);
+document.getElementById('boot')?.remove();
+
+// Sound for simulation events
+const curtainPos = (i) => { const a = i * Math.PI / 2 + Math.PI / 4; return [Math.cos(a) * 1.8, 2, Math.sin(a) * 1.8]; };
+sim.on((type, d) => {
+  if (!audio.ready) return;
+  const S = audio.S;
+  switch (type) {
+    case 'curtain': S.curtain(curtainPos(d.i)); break;
+    case 'pour': S.pour(); break;
+    case 'match': S.match(); break;
+    case 'cupLit': S.cupLit(); break;
+    case 'flood': S.flood(); break;
+    case 'splutter': S.splutter(); break;
+    case 'mantlePop': S.pop(); break;
+    case 'pumpStroke': S.pump(true); setTimeout(() => { S.pump(false); S.gaugeTick(); }, 150); break;
+    case 'safetyValve': S.safety(); break;
+    case 'valveStart': S.valveStart(); break;
+    case 'valveStop': S.valveStop(); break;
+    case 'brake': S.brake(); break;
+    case 'crank': S.crank(); break;
+    case 'windFull': S.windFull(); break;
+    case 'write': if (d.sound !== false) S.pen(1.9); break;
+    case 'stopwatchStart': case 'stopwatchStop': S.stopwatch(); break;
+    case 'stopwatchHeld': S.pickup(); break;
+    case 'baro': S.baro(); break;
+    case 'hint': S.knock(); S.voice(d.text); break;
+  }
+});
+sim.on((type, d) => { if (type === 'hint') setTimeout(() => ui.say(d.text, 'voice'), 1100); });
+ui.setSfx((n) => audio.ready && audio.S[n] && audio.S[n]());
+
+// Dev benchmark (#dev-bench): light up instantly and jump to a foggy 22:30, so a tier can be measured under full load.
+function bench() {
+  const A = sim.act, run = (sec) => { for (let t = 0; t < sec; t += 0.1) sim.update(0.1); };
+  for (let i = 0; i < 4; i++) A.curtain(i); A.pour(); A.lightCup(); run(46); A.pumpDown(); run(12); A.pumpUp();
+  A.valveDown(); run(2); A.lightMantle(); run(6); A.brake(); A.windDown(); run(5); A.windUp(); run(10); A.logClick();
+  while (sim.s.gameMin < 1350) { sim.s.pressure = 66; sim.s.weight = 0.9; sim.update(0.25); }
+  sim.s.hourly = null; console.log('[bench] lit, 22:30, fog', sim.fog().toFixed(2), '- read fps in the LOOK panel');
+}
+
+// Anonymous local evaluation data
+addEventListener('beforeunload', () => sim.leaving());
+
+// Dev mode keys
+if (dev) {
+  console.log('%cSkerryvore dev mode — T: +1 in-game hour, R: restart. Sessions in localStorage["' + sim.metricsKey + '"]', 'color:#7c7');
+  addEventListener('keydown', (e) => {
+    if (e.code === 'KeyT') sim.skip(60);
+    if (e.code === 'KeyR') { location.reload(); }
+  });
+  sim.on((type) => { if (type === 'end') console.table([{ ...sim.s.metrics, events: sim.s.metrics.events.length }]); });
+}
+
+// Loop
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const active = started && !sim.s.ended;
+  if (active) sim.update(dt);
+  const cam = room.update(dt, started && !ui.overlayOpen() && !sim.s.ended);
+  if (active) audio.update(dt, sim, cam);
+  ui.update(room.hovered, document.pointerLockElement === canvas, room.freeMouse);
+  canvas.style.cursor = room.freeMouse && room.hovered ? 'pointer' : '';
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Handle for automated tests and debugging
+window.skerryvore = { sim, room, audio, ui, C };
+</script>
+</body>
+</html>

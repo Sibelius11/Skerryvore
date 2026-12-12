@@ -12,6 +12,28 @@ Opening `index.html` straight from disk (`file://`) won't work, because browsers
 - Phone: drag to look, tap to use, hold on the pump, valve and handle, tap the floor to shuffle there.
 - Stopwatch: pick it up from the desk, then click or tap anywhere (or press Space/E) to start, and again to stop. Click the log book to put it down.
 
+## What the keeper is doing, and why
+The job comes down to one rule: from sunset to sunrise, the light has to show its proper **character** (here one white flash every 10 seconds), bright, with no break. A navigator identifies a lighthouse by its flash pattern, which is printed in the List of Lights. A steady light, a slow flash or a dim yellow glow can be mistaken for another light, a ship or a cottage window. Each task protects part of that rule.
+
+**Lighting up**
+1. **Draw the curtains back.** By day they shield the lens. A lens that sends lamplight twenty miles out to sea would also focus sunlight onto the burner and could scorch it or start a fire. At night, closed curtains would block the beam.
+2. **Preheat with methylated spirit.** The burner is an incandescent paraffin-vapour burner, the standard lighthouse lamp of the 1920s. It burns paraffin *vapour*, like a blowtorch, not liquid oil. The vaporiser tubes have to be hot before any oil reaches them, and the spirit flame in the cup gives that first heat. The cup spits while the tubes are still too cold.
+3. **Pump up the pressure.** The oil is in a sealed tank. Pumping air in forces the oil up to the burner, and the working band (55–70 lb/in²) gives a steady flow. Past the red mark the safety valve lifts. Pumping while the spirit burns saves time before the vaporiser cools.
+4. **Open the valve, then light the mantle.** The valve lets pressurised oil into the hot vaporiser, where it turns to vapour. Lit, the vapour heats a **mantle** (a fine oxide mesh) until it glows white, which gives far more light than a wick flame on the same oil. If the vaporiser is cold, the oil arrives as liquid, **floods** the burner and smokes. Soot then dims everything, so you wait for it to clear and start again.
+5. **Brake off, wind the clockwork.** A heavy weight hangs down the tower. Winding raises it, and as it sinks it drives the clockwork that turns the lens. Each lens panel gathers the light into a beam, so a ship sees a flash each time a beam sweeps past it. Four panels and one turn every 40 seconds make one flash every 10 seconds.
+6. **Write "Light lit" and the time.** The log is the station's official record. After a wreck, the first question is whether the light was showing and from when.
+
+**On watch**
+- **Keep the pressure in the band.** The burner uses oil, so the pressure falls. Less oil reaches the mantle, and the light goes dim, yellow and short-ranged.
+- **Wind every half hour.** A full wind lasts about 36 minutes. As the weight nears the bottom the lens slows, which stretches the character. Then it stops and shows a steady light, the worst failure short of going out.
+- **The hourly entry:**
+  - **Barometer.** Tap the glass first, because an aneroid needle sticks. The trend matters more than the number: a falling glass means weather is coming.
+  - **Wind.** Judged by ear on the glazing.
+  - **Visibility.** Judged by which landmarks you can still see. It tells you how far your light is reaching tonight.
+  - **Character, timed with the stopwatch.** You can't see your own light from outside, so timing it is how you check the machine runs at the right speed.
+
+In the game the guide panel shows each of these reasons under the current step (the **Why** block). The log form repeats them for barometer, wind and visibility.
+
 ## Tutorial
 The guide is on by default. A panel tells you the next action, the object you need pulses, and an arrow at the screen edge points to it when it's out of view. Once the light is lit, the guide switches to watch duties and shows pressure and clockwork meters. **H** hides it (on a phone, the ? / × button). To test the original notes-only version, open `index.html?tutorial=0`. Whether the guide was on is saved in each session's data (`tutorial`).
 

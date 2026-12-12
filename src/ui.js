@@ -54,6 +54,8 @@ const CSS = `
 #guide .do { font-size: 16px; color: #f4ecd8; }
 #guide .do b { color: #ffd88a; font-weight: normal; }
 #guide .sub { margin-top: 5px; color: rgba(232,224,204,.72); font-size: 14px; }
+#guide .why { margin-top: 8px; padding: 7px 0 0 10px; border-left: 2px solid rgba(214,182,110,.45); font-style: italic; font-size: 13.5px; line-height: 1.45; color: rgba(236,226,200,.82); }
+#guide .why::before { content: 'Why'; display: block; font-style: normal; font-family: 'Poiret One', Georgia, serif; font-weight: bold; font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: #e0c486; margin-bottom: 2px; }
 #guide ol { list-style: none; padding: 0; margin: 9px 0 0; font-size: 13px; color: rgba(232,224,204,.5); display: grid; gap: 1px; }
 #guide li.done { color: rgba(170,200,150,.75); }
 #guide li.done::before { content: '✓  '; }
@@ -101,7 +103,7 @@ const CSS = `
 .baro .go:disabled { opacity: .35; cursor: default; }
 .baro .small { font-size: 13px; font-style: italic; color: #6a5a40; margin-top: 8px; }
 @media (max-width: 700px) { .baro .bw { grid-template-columns: 1fr; } .baro canvas { width: min(70vw, 300px); margin: 6px auto 4px; display: block; } .baro { padding: 20px 18px; } .baro .lab { width: 100%; } }
-@media (max-width: 600px) { #guide { left: 8px; top: 8px; width: calc(100vw - 66px); font-size: 14px; padding: 9px 11px; } #guide .do { font-size: 14.5px; } #guide ol { display: none; } }
+@media (max-width: 600px) { #guide { left: 8px; top: 8px; width: calc(100vw - 66px); font-size: 14px; padding: 9px 11px; } #guide .do { font-size: 14.5px; } #guide ol { display: none; } #guide .why { font-size: 12.5px; padding-top: 5px; margin-top: 6px; } }
 `;
 
 export function createUI({ sim, dev, mobile, onStart, requestLock, exitLock, tutorial = true }) {
@@ -212,9 +214,9 @@ export function createUI({ sim, dev, mobile, onStart, requestLock, exitLock, tut
       <div class="row"><span class="lab">Barometer</span>${h.baro ? `<span class="val">${h.baro}, ${h.trend.toLowerCase()}</span>` : '<span class="todo">not read yet: close the book and click the barometer on the window frame by the desk</span>'}
         <span class="why">Air pressure from the glass, and which way it has moved since last hour. <b>Falling</b> means weather is coming in; <b>rising</b> means it is settling. The close-up shows you how to read it.</span></div>
       <div class="row"><span class="lab">Wind</span><span>${opts(WIND_OPTIONS, h.wind, 'wind')}</span>
-        <span class="why">Listen to the wind on the glazing. <b>Calm</b>: no sound at all. <b>Light air</b>: barely a whisper. <b>Light breeze</b>: a steady breathing on the glass, the odd soft whistle. <b>Moderate breeze</b>: a constant moan and whistle.</span></div>
+        <span class="why">Listen to the wind on the glazing. <b>Calm</b>: no sound at all. <b>Light air</b>: barely a whisper. <b>Light breeze</b>: a steady breathing on the glass, the odd soft whistle. <b>Moderate breeze</b>: a constant moan and whistle. Why it’s recorded: with the glass, the wind is your forecast. A rising wind and a falling glass mean a blow is coming.</span></div>
       <div class="row"><span class="lab">Visibility</span><span>${opts(VIS_OPTIONS, h.vis, 'vis')}</span>
-        <span class="why">Look out through the glass. <b>Good</b>: Tiree on the horizon to the north-east, its cottage lights showing. <b>Moderate</b>: Tiree gone, but the steamer to the south-west still shows her lights. <b>Poor</b>: the steamer gone; only the surf breaking white on the reef below. <b>Thick fog</b>: not even the surf. The beam stops short in the murk.</span></div>
+        <span class="why">Look out through the glass. <b>Good</b>: Tiree on the horizon to the north-east, its cottage lights showing. <b>Moderate</b>: Tiree gone, but the steamer to the south-west still shows her lights. <b>Poor</b>: the steamer gone; only the surf breaking white on the reef below. <b>Thick fog</b>: not even the surf. The beam stops short in the murk. Why it’s recorded: it is how far your light reaches tonight. The landmarks tell you, because you can’t see your own beam from a ship.</span></div>
       <div class="row"><span class="lab">Character</span>${h.char != null ? `<span class="val">1 flash in ${h.char.toFixed(1)} sec</span>` : '<span class="todo">not timed yet: pick up the stopwatch on the desk</span>'}
         <span class="why">Seconds from one flash to the next. Skerryvore shows <b>one white flash every 10 seconds</b>; that is how ships know which light they are looking at. Slower than 10 means the clockwork needs winding.</span></div>
       ${ready ? '<button class="write" id="writeIt">Write it up</button>' : ''}`;
@@ -264,67 +266,93 @@ export function createUI({ sim, dev, mobile, onStart, requestLock, exitLock, tut
   const tap = mobile ? 'Tap' : 'Click', hold = mobile ? 'Press and hold' : 'Hold the mouse button on';
   const LIGHT_STEPS = ['Draw back the curtains', 'Preheat the burner', 'Pump up the pressure', 'Open the valve & light the mantle', 'Brake off & wind the clockwork', 'Write “Light lit” in the log'];
 
+  // Why each step matters. Kept short: one or two sentences, true to how a 1920s pressurised paraffin burner and clockwork lens worked.
+  const WHY = {
+    curtains: 'The lens that throws the lamp’s light twenty miles out to sea works just as well in reverse: by day it would gather sunlight onto the burner and could scorch it or start a fire. At night the curtains would block the beam.',
+    flood: 'The oil reached the burner while it was still cold, so it came through as liquid instead of vapour and burned smoky and yellow. Soot on the mantle and the glass dims the light, so it has to clear before you start again.',
+    preheat: 'This burner doesn’t burn liquid paraffin. It burns paraffin vapour, like a blowtorch. The vaporiser tubes above the cup must be hot enough to turn oil into vapour before any oil reaches them, and the spirit flame gives them that first heat. Once the mantle is lit, its own heat keeps them hot.',
+    wait: 'The spitting means the vaporiser is still too cold. Oil let in now would stay liquid, flood the burner and smoke. When the spitting stops, it’s hot enough.',
+    waitPump: 'Pumping takes a while and the burner is no use until it’s hot anyway, so you do both at once and get the oil in before the vaporiser cools.',
+    pump: 'The oil sits in a sealed brass tank. Pumping air into it is what forces the oil up the pipe to the burner. In the working band the burner gets a steady flow. Past the red mark the safety valve vents the extra so the tank can’t burst.',
+    pumpCooling: 'A hot vaporiser cools quickly once the spirit has burned out. If it goes cold before the oil arrives, it floods.',
+    valve: 'Opening the valve lets the pressurised oil into the hot vaporiser, where it turns to vapour and comes out of the burner as a jet ready to light. Open it steadily so the vaporiser can keep up.',
+    mantle: 'The vapour burns inside a mantle, a fine mesh of metal oxides that glows white-hot. That is the incandescent burner’s trick: from the same oil it gives far more light than an open wick flame ever could.',
+    brake: 'The brake holds the clockwork still while the light isn’t running. With it on, the weight can’t drive the lens round.',
+    wind: 'A heavy weight hangs down the middle of the tower on a cable. Winding lifts it, and as it sinks it drives the clockwork that turns the lens. Each lens panel gathers the lamp’s light into one beam, so as the beam sweeps past a ship she sees a flash.',
+    logLit: 'The log is the station’s official record. If a ship goes aground, the first question asked is whether the light was showing and when. The time you write here is the answer.',
+    stopped: 'A light that has stopped turning shines steady instead of flashing. A navigator can’t tell which light it is, and could take it for another light or a ship. Short of the light going out, this is the worst thing that can happen on a watch.',
+    pressureLow: 'As the burner uses oil, the pressure in the tank falls. Less oil reaches the mantle, it cools, and the light goes dim and yellow. A dim light is seen from fewer miles away, and a yellow one looks like a ship’s lamp or a cottage window.',
+    baro: 'The keeper’s forecast. What matters is the change: a glass falling hour after hour means weather is coming, and a rock station has to know before the boat can’t land.',
+    timing: 'You can’t see your own light from outside, so timing it is how you check that the clockwork is turning at the right speed. Every light has its own pattern, printed in the List of Lights. If the clockwork runs slow, the pattern stretches and the light can be taken for a different one.',
+    logEntry: 'Wind and visibility complete the hour’s record. Visibility also tells you how far your light is reaching tonight: in thick fog even the strongest light carries only a short way.',
+    allWell: 'The whole job, in one line: the light must show its proper character, bright and correct, from sunset to sunrise without a break. Everything you do on watch serves that.',
+    windSoon: 'A full wind lasts a little over half an hour. Winding before it runs down means the lens never slows, so the character never drifts.',
+    pumpSoon: 'A few strokes now keep the pressure in the band. Leave it until it drops out of the band and the light has already gone dim.',
+  };
+
   function guideState() {
     const s = sim.s, C_ = C, open4 = s.curtains.filter(Boolean).length;
     const band = `${C_.PRESSURE_BAND_LOW}–${C_.PRESSURE_RED}`;
     const p = Math.round(s.pressure);
     if (s.phase === 'lighting') {
-      let step, doTxt, sub = '', targets = [];
+      let step, doTxt, sub = '', why = '', targets = [];
       if (open4 < 4) {
         step = 0; doTxt = `${tap} each <b>curtain</b> to draw it back.`;
-        sub = `${open4} of 4 open. They're drawn by day so the lens can't focus the sun.`;
+        sub = `${open4} of 4 open.`; why = WHY.curtains;
         targets = s.curtains.map((o, i) => (o ? null : 'curtain' + i)).filter(Boolean);
       } else if (!s.lit && s.flood > 0) {
-        step = 1; doTxt = `Flooded: the oil went in before the burner was hot. <b>Wait for the smoke to clear</b> (${Math.ceil(s.flood)} s).`;
-        sub = 'Then preheat again, and this time wait until the cup stops spitting.';
+        step = 1; doTxt = `Flooded. <b>Wait for the smoke to clear</b> (${Math.ceil(s.flood)} s).`;
+        sub = 'Then preheat again, and this time wait until the cup stops spitting.'; why = WHY.flood;
       } else if (!s.lit && s.vapHeat < 1 && s.spirit !== 'burning') {
-        step = 1;
+        step = 1; why = WHY.preheat;
         if (s.spirit === 'filled') { doTxt = `${tap} the <b>spirit cup</b> under the burner (inside the lens) to light it.`; targets = ['cup']; }
         else { doTxt = `${tap} the blue <b>spirit can</b> on the floor by the pedestal to fill the preheating cup.`; targets = ['can']; if (s.floods) sub = 'Second try. Be patient with the wait this time.'; }
       } else if (!s.lit && s.vapHeat < 1) {
         step = 1;
         const left = Math.max(1, Math.ceil((1 - s.vapHeat) * C_.PREHEAT_READY_SEC));
         doTxt = `<b>Wait</b> while the spirit heats the burner, until it stops spitting (about ${left} s).`;
-        if (s.pressure < C_.PRESSURE_BAND_LOW) { sub = `Use the time: ${hold.toLowerCase()} the <b>pump</b> by the brass tank until the gauge reaches the green band (${band}). Now ${p}.`; targets = ['pump']; }
-        else sub = 'Pressure is up. Don’t open the valve until the spitting stops, or it floods.';
+        if (s.pressure < C_.PRESSURE_BAND_LOW) { sub = `Use the time: ${hold.toLowerCase()} the <b>pump</b> by the brass tank until the gauge reaches the green band (${band}). Now ${p}.`; targets = ['pump']; why = WHY.waitPump; }
+        else { sub = 'Pressure is up. Don’t open the valve until the spitting stops.'; why = WHY.wait; }
       } else if (!s.lit && s.pressure < C_.PRESSURE_BAND_LOW && s.valve < 0.95) {
         step = 2; doTxt = `${hold} the <b>pump</b> until the gauge needle is in the green band (${band} lb). Now ${p}.`;
         sub = s.spirit === 'out' ? 'Quickly: the spirit is out and the burner is cooling.' : 'Stop at the red mark. Past it, the safety valve blows off.';
+        why = s.spirit === 'out' ? WHY.pumpCooling : WHY.pump;
         targets = ['pump'];
       } else if (!s.lit && s.valve < 0.95) {
         step = 3; doTxt = `${hold} the red <b>valve wheel</b> on the pedestal until it is fully open.`;
-        sub = s.spirit === 'out' ? 'Go now, while the burner is still hot.' : 'The burner is hot. The oil will vaporise now.'; targets = ['valve'];
+        sub = s.spirit === 'out' ? 'Go now, while the burner is still hot.' : 'The burner is hot. The oil will vaporise now.'; targets = ['valve']; why = WHY.valve;
       } else if (!s.lit) {
-        step = 3; doTxt = `${tap} the <b>burner</b> in the middle of the lens to light the mantle.`; targets = ['mantle'];
+        step = 3; doTxt = `${tap} the <b>burner</b> in the middle of the lens to light the mantle.`; targets = ['mantle']; why = WHY.mantle;
       } else if (!s.brakeOff) {
-        step = 4; doTxt = `${tap} the red <b>brake lever</b> on the clockwork (front of the pedestal) to release it.`; targets = ['brake'];
+        step = 4; doTxt = `${tap} the red <b>brake lever</b> on the clockwork (front of the pedestal) to release it.`; targets = ['brake']; why = WHY.brake;
       } else if (!s.everTurned) {
         step = 4; doTxt = `${hold} the <b>winding handle</b> on the clockwork until the weight marker reaches the top.`;
-        sub = 'The lens starts turning once the weight is up.'; targets = ['crank'];
+        sub = 'The lens starts turning once the weight is up.'; targets = ['crank']; why = WHY.wind;
       } else {
-        step = 5; doTxt = `${tap} the open <b>log book</b> on the desk to write “Light lit” and the time.`; targets = ['log'];
+        step = 5; doTxt = `${tap} the open <b>log book</b> on the desk to write “Light lit” and the time.`; targets = ['log']; why = WHY.logLit;
       }
-      return { head: 'Lighting up', right: `step ${step + 1} of 6`, doTxt, sub, targets, steps: step };
+      return { head: 'Lighting up', right: `step ${step + 1} of 6`, doTxt, sub, why, targets, steps: step };
     }
     if (s.phase === 'watch') {
       const due = s.hourly;
       const stopped = s.everTurned && s.lensSpeed < 0.3;
-      let doTxt, sub = '', targets = [], urgent = true;
-      if (stopped || s.weight <= 0.02) { doTxt = `The clockwork has run down and the lens has stopped. ${hold} the <b>winding handle</b> now.`; targets = ['crank']; }
-      else if (s.pressure < C_.PRESSURE_BAND_LOW) { doTxt = `Pressure has fallen below the green band (now ${p}). ${hold} the <b>pump</b> back up to the red mark.`; sub = 'Low pressure makes the light dim and yellow.'; targets = ['pump']; }
+      let doTxt, sub = '', why = '', targets = [], urgent = true;
+      if (stopped || s.weight <= 0.02) { doTxt = `The clockwork has run down and the lens has stopped. ${hold} the <b>winding handle</b> now.`; targets = ['crank']; why = WHY.stopped; }
+      else if (s.pressure < C_.PRESSURE_BAND_LOW) { doTxt = `Pressure has fallen below the green band (now ${p}). ${hold} the <b>pump</b> back up to the red mark.`; targets = ['pump']; why = WHY.pressureLow; }
       else if (due) {
         const h = due;
-        const items = [[!!h.baro, `${tap} the <b>barometer</b> on the window frame by the desk. Tap the glass, read the needle, and compare it with the brass hand`, 'baro', 'Read the barometer (reading + rising/falling)'],
-          [h.char != null, s.stopwatch.held ? (s.stopwatch.running ? `Watch the lens. <b>${tap} again</b> at the next flash.` : `Face the lens. <b>${tap}</b> (or Space) as a panel flashes towards you, then again at the next flash.`) : `Pick up the <b>stopwatch</b> on the desk to time the flashes`, s.stopwatch.held ? 'mantle' : 'stopwatch', 'Time the flashes with the stopwatch'],
-          [!!(h.wind && h.vis), `Open the <b>log book</b>, choose wind and visibility, then “Write it up”`, 'log', 'Wind & visibility in the log, then Write it up']];
+        const items = [[!!h.baro, `${tap} the <b>barometer</b> on the window frame by the desk. Tap the glass, read the needle, and compare it with the brass hand`, 'baro', 'Read the barometer (reading + rising/falling)', WHY.baro],
+          [h.char != null, s.stopwatch.held ? (s.stopwatch.running ? `Watch the lens. <b>${tap} again</b> at the next flash.` : `Face the lens. <b>${tap}</b> (or Space) as a panel flashes towards you, then again at the next flash.`) : `Pick up the <b>stopwatch</b> on the desk to time the flashes`, s.stopwatch.held ? 'mantle' : 'stopwatch', 'Time the flashes with the stopwatch', WHY.timing],
+          [!!(h.wind && h.vis), `Open the <b>log book</b>, choose wind and visibility, then “Write it up”`, 'log', 'Wind & visibility in the log, then Write it up', WHY.logEntry]];
         const next = items.find(i => !i[0]) || items[2];
         doTxt = `Hourly entry for ${hhmm(h.due)}: ${next[1]}.`;
         sub = items.map(i => (i[0] ? '✓ ' : '◦ ') + i[3]).join('<br>');
+        why = next[4];
         targets = [next[2]]; if (next[2] === 'log' && s.stopwatch.held) sub += '<br>(Clicking the book puts the stopwatch down.)';
-      } else if (s.weight < 0.3) { doTxt = `The weight is getting low. Give the <b>winding handle</b> a good wind.`; targets = ['crank']; urgent = false; }
-      else if (s.pressure < C_.PRESSURE_BAND_LOW + 4) { doTxt = `Pressure is easing (${p}). A few strokes of the <b>pump</b> will keep her bright.`; targets = ['pump']; urgent = false; }
-      else { doTxt = `All well. Keep the pressure in the green band and wind the clockwork every half hour.`; sub = `Next log entry at ${hhmm(s.nextHour)}.`; urgent = false; }
-      return { head: 'On watch', right: hhmm(s.gameMin), doTxt, sub, targets, meters: true, urgent };
+      } else if (s.weight < 0.3) { doTxt = `The weight is getting low. Give the <b>winding handle</b> a good wind.`; targets = ['crank']; urgent = false; why = WHY.windSoon; }
+      else if (s.pressure < C_.PRESSURE_BAND_LOW + 4) { doTxt = `Pressure is easing (${p}). A few strokes of the <b>pump</b> will keep her bright.`; targets = ['pump']; urgent = false; why = WHY.pumpSoon; }
+      else { doTxt = `All well. Keep the pressure in the green band and wind the clockwork every half hour.`; sub = `Next log entry at ${hhmm(s.nextHour)}.`; urgent = false; why = WHY.allWell; }
+      return { head: 'On watch', right: hhmm(s.gameMin), doTxt, sub, why, targets, meters: true, urgent };
     }
     return null;
   }
@@ -339,7 +367,7 @@ export function createUI({ sim, dev, mobile, onStart, requestLock, exitLock, tut
     if (room) room.setGuide(g ? g.targets : []);
     if (!g) { gMark.style.display = gArrow.style.display = 'none'; return; }
     const s = sim.s;
-    let html = `<div class="hd"><span>${g.head}</span><span>${g.right}</span></div><div class="do">${g.doTxt}</div>` + (g.sub ? `<div class="sub">${g.sub}</div>` : '');
+    let html = `<div class="hd"><span>${g.head}</span><span>${g.right}</span></div><div class="do">${g.doTxt}</div>` + (g.sub ? `<div class="sub">${g.sub}</div>` : '') + (g.why ? `<div class="why">${g.why}</div>` : '');
     if (g.steps != null) html += '<ol>' + LIGHT_STEPS.map((t, i) => `<li class="${i < g.steps ? 'done' : i === g.steps ? 'now' : 'todo'}">${t}</li>`).join('') + '</ol>';
     if (g.meters) {
       const pr = Math.min(100, s.pressure), lo = C.PRESSURE_BAND_LOW, hi = C.PRESSURE_RED;
